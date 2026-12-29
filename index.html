@@ -341,6 +341,13 @@ footer { font-size: 0.8rem; color: var(--muted); border-top: 1px solid var(--lin
             <option value="9">9 písmen</option>
           </select>
         </div>
+        <div class="pole">
+          <label class="lbl" for="sada">Sada kameňov</label>
+          <select id="sada" name="sada">
+            <option value="100" selected>100 kameňov</option>
+            <option value="110">110 kameňov („m“)</option>
+          </select>
+        </div>
       </div>
       <p class="hint" id="napoveda">Znak <code>?</code> je žolík (prázdny kameň). Na doske môžete zadať viac voľných písmen alebo skupín oddelených medzerou, napríklad <code>R ST Ô</code>. Každú skupinu preskúmam zvlášť a jej písmená musia byť v slove za sebou. Číslo pred skupinou je najviac voľných polí pred ňou, číslo za skupinou najviac polí za ňou: <code>3N0</code> dovolí najviac 3 písmená pred N a nič za ním, <code>2ST</code> najviac 2 pred ST a za ním ľubovoľne. Bez čísla nie je obmedzenie. Pri kolmom dokladaní je celé slovo zo stojana a jedno jeho písmeno vytvorí so skupinou platné krížové slovo: Šípky ukazujú na písmeno, ktoré skupinu dopĺňa: <code>L&lt;OS&lt;OVÍ</code> znamená, že L pred OS dá LOS a zároveň kolmo dá slovo LOVÍ, <code>K&gt;OS&gt;ARMA</code>, že A za OS dá OSA a zároveň kolmo KARMA</p>
     </form>
@@ -850,13 +857,21 @@ if (typeof document !== "undefined") (() => {
 const Slovnik = (() => {
   const MAX_DLZKA = 9;
 
-  // Bodové hodnoty oficiálnej slovenskej sady (100 kameňov, 2 žolíky po 0 b.).
+  // Bodové hodnoty oficiálnych slovenských sád (2 žolíky po 0 b.),
+  // zdroj: https://www.hramescrabble.sk/pravidla/pismena.html
   // Písmená mimo sady (Q, W, Ö, Ü …) sa dajú zahrať len žolíkom, preto 0 b.
-  const HODNOTY = {};
-  for (const [b, pismena] of [
-    [1, "AOEINRSTV"], [2, "MDKLP"], [3, "JU"], [4, "BÁCHYZ"],
-    [5, "ČÍŠÝŽ"], [7, "ÉĽŤÚ"], [8, "ĎFGŇÔ"], [10, "ÄĹÓŔX"],
-  ]) for (const ch of pismena) HODNOTY[ch] = b;
+  const SADY = {
+    "100": [[1, "AOEINRSTV"], [2, "MDKLP"], [3, "JU"], [4, "BÁCHYZ"],
+      [5, "ČÍŠÝŽ"], [7, "ÉĽŤÚ"], [8, "ĎFGŇÔ"], [10, "ÄĹÓŔX"]],
+    "110": [[1, "AEINOSTV"], [2, "ÁBDJKLMPRUYZ"], [3, "CČÉHÍŠÚÝŽ"], [4, "Ť"],
+      [5, "Ľ"], [6, "FG"], [7, "ŇÔ"], [8, "ÄĎÓ"], [9, "ĹŔX"]],
+  };
+  let HODNOTY = {};
+  function nastavSadu(sada) {
+    HODNOTY = {};
+    for (const [b, pismena] of SADY[sada] || SADY["100"]) for (const ch of pismena) HODNOTY[ch] = b;
+  }
+  nastavSadu("100");
   const BONUS_VSETKY = 50;  // za použitie všetkých 7 kameňov zo stojana
   const KAMENOV_NA_STOJANE = 7;
   const hodnota = (ch) => HODNOTY[ch] || 0;
@@ -1085,7 +1100,7 @@ const Slovnik = (() => {
     return [...vysledok.values()];
   }
 
-  return { vytvor, hodnota, BONUS_VSETKY, rozoberDosku };
+  return { vytvor, hodnota, nastavSadu, BONUS_VSETKY, rozoberDosku };
 })();
 
 
@@ -1099,7 +1114,7 @@ if (typeof document !== "undefined") (() => {
   try { kolme = localStorage.getItem(KLUC_KOLME) !== "0"; } catch { /* nevadí */ }
 
   const $ = (id) => document.getElementById(id);
-  const vstup = $("pismena"), doskaVstup = $("doska"), kolmeTlacidlo = $("kolme"), minimum = $("minimum"), zoradenie = $("zoradenie"), vysl = $("vysledok");
+  const vstup = $("pismena"), doskaVstup = $("doska"), kolmeTlacidlo = $("kolme"), minimum = $("minimum"), zoradenie = $("zoradenie"), sada = $("sada"), vysl = $("vysledok");
 
   const velke = (s) => s.normalize("NFC").toLocaleUpperCase("sk").replace(/[_*]/g, "?");
   const stojanZ = () => [...velke(vstup.value).replace(/[^\p{L}?]/gu, "")].slice(0, MAX_STOJAN).join("");
@@ -1291,6 +1306,14 @@ if (typeof document !== "undefined") (() => {
   });
   kresliKolme();
   zoradenie.addEventListener("change", vyhodnot);
+  const KLUC_SADA = "elsino-sada";
+  try { if (localStorage.getItem(KLUC_SADA) === "110") sada.value = "110"; } catch { /* nevadí */ }
+  Slovnik.nastavSadu(sada.value);
+  sada.addEventListener("change", () => {
+    try { localStorage.setItem(KLUC_SADA, sada.value); } catch { /* nevadí */ }
+    Slovnik.nastavSadu(sada.value);
+    vyhodnot();
+  });
   $("form").addEventListener("submit", (e) => { e.preventDefault(); vyhodnot(); });
 
   vyhodnot();
@@ -1298,7 +1321,7 @@ if (typeof document !== "undefined") (() => {
   window.ElSinoDat.priNacitani((data) => {
     try {
       sl = Slovnik.vytvor(data);
-      $("pata").textContent = `Zdroj: načítaný slovník programu El Siňo, ${data.pocet.toLocaleString("sk")} slov. Skladač vyhľadáva slová do 9 písmen. Body podľa oficiálnej slovenskej sady kameňov (100 kameňov). Overovanie aj hľadanie prebieha lokálne v prehliadači.`;
+      $("pata").textContent = `Zdroj: načítaný slovník programu El Siňo, ${data.pocet.toLocaleString("sk")} slov. Skladač vyhľadáva slová do 9 písmen. Body podľa zvolenej slovenskej sady kameňov (100 alebo 110). Overovanie aj hľadanie prebieha lokálne v prehliadači.`;
     } catch (err) {
       $("pata").textContent = "Slovník sa nepodarilo načítať: " + err.message + ".";
     }
