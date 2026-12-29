@@ -689,7 +689,7 @@ if (typeof document !== "undefined") (() => {
   const $ = (id) => document.getElementById(id);
   const vstup = $("slovo"), vysl = $("oVysledok"), hist = $("historia");
 
-  const normalizuj = (s) => s.toLocaleUpperCase("sk").replace(/[_*]/g, "?");
+  const normalizuj = (s) => s.normalize("NFC").toLocaleUpperCase("sk").replace(/[_*]/g, "?");
   const rozdel = (s) => normalizuj(s).split(/[\s,;]+/).map((w) => w.replace(/[^\p{L}?]/gu, "")).filter(Boolean);
 
   function el(tag, trieda, text) {
@@ -1101,7 +1101,7 @@ if (typeof document !== "undefined") (() => {
   const $ = (id) => document.getElementById(id);
   const vstup = $("pismena"), doskaVstup = $("doska"), kolmeTlacidlo = $("kolme"), minimum = $("minimum"), zoradenie = $("zoradenie"), vysl = $("vysledok");
 
-  const velke = (s) => s.toLocaleUpperCase("sk").replace(/[_*]/g, "?");
+  const velke = (s) => s.normalize("NFC").toLocaleUpperCase("sk").replace(/[_*]/g, "?");
   const stojanZ = () => [...velke(vstup.value).replace(/[^\p{L}?]/gu, "")].slice(0, MAX_STOJAN).join("");
   const doskaZ = () => Slovnik.rozoberDosku(doskaVstup.value);
 
