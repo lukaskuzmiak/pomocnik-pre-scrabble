@@ -111,6 +111,7 @@ button { font: inherit; cursor: pointer; }
 .pill { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
 .pill.ok { background: var(--ok-bg); color: var(--ok); }
 .pill.bad { background: var(--bad-bg); color: var(--bad); }
+.pill.info { background: var(--bg); color: var(--muted); }
 
 .zhody { display: flex; flex-wrap: wrap; gap: 6px; max-height: 320px; overflow-y: auto; }
 .zhody span { font: 600 0.95rem var(--font-display); letter-spacing: 0.03em; padding: 3px 9px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); }
@@ -129,6 +130,7 @@ button { font: inherit; cursor: pointer; }
 .chip .dot { width: 8px; height: 8px; border-radius: 50%; }
 .chip .dot.ok { background: var(--ok); }
 .chip .dot.bad { background: var(--bad); }
+.chip .dot.info { background: var(--muted); }
 
 footer { font-size: 0.8rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 14px; font-variant-numeric: tabular-nums; }
 
@@ -711,10 +713,17 @@ if (typeof document !== "undefined") (() => {
     return box;
   }
 
+  // Slovník má len slová do 9 písmen, preto dlhšie slovo nie je neplatné, iba sa nedá overiť (null).
+  const MAX_DLZKA = 9;
+  const POZN_DLHE = "Slovník obsahuje len slová do 9 písmen, dlhšie slová nevie overiť.";
+  const over = (w) => (w.length > MAX_DLZKA ? null : !w.includes("?") && sl.jePlatne(w));
+  const triedaK = (ok) => (ok === null ? "info" : ok ? "ok" : "bad");
+  const popisK = (ok) => (ok === null ? "neoverené" : ok ? "platné" : "neplatné");
+
   function poznamkaK(slovo, ok) {
     if (ok) return null;
+    if (ok === null) return POZN_DLHE;
     if (slovo.length < 2) return "Slovník obsahuje slová s dĺžkou 2 až 9 písmen.";
-    if (slovo.length > 9) return "Slovník obsahuje len slová do 9 písmen, dlhšie slová nevie overiť.";
     return "Toto slovo v slovníku nie je.";
   }
 
@@ -728,7 +737,8 @@ if (typeof document !== "undefined") (() => {
 
     if (slova.length === 1 && slova[0].includes("?")) {
       const vzor = slova[0];
-      const zhody = vzor.length > 9 ? [] : sl.hladajVzor(vzor, MAX_ZHOD);
+      if (vzor.length > MAX_DLZKA) { vysl.append(verdikt("info", "Nedá sa overiť", vzor, POZN_DLHE)); return; }
+      const zhody = sl.hladajVzor(vzor, MAX_ZHOD);
       const nadpis = zhody.length ? `${zhody.length >= MAX_ZHOD ? MAX_ZHOD + "+" : zhody.length} ${sklon(zhody.length)}` : "Žiadna zhoda";
       const box = verdikt(zhody.length ? "ok" : "bad", nadpis, vzor, zhody.length ? null : "Pre tento vzor slovník nemá žiadne slovo.");
       if (zhody.length) {
@@ -741,18 +751,20 @@ if (typeof document !== "undefined") (() => {
     }
 
     if (slova.length === 1) {
-      const w = slova[0], ok = sl.jePlatne(w);
-      vysl.append(verdikt(ok ? "ok" : "bad", ok ? "Platné slovo" : "Neplatné slovo", w, poznamkaK(w, ok)));
+      const w = slova[0], ok = over(w);
+      vysl.append(verdikt(triedaK(ok), ok === null ? "Nedá sa overiť" : ok ? "Platné slovo" : "Neplatné slovo", w, poznamkaK(w, ok)));
       return;
     }
 
-    const vysledky = slova.map((w) => [w, !w.includes("?") && sl.jePlatne(w)]);
-    const zle = vysledky.filter(([, ok]) => !ok).length;
-    vysl.append(verdikt(zle ? "bad" : "ok", zle ? `Neplatné: ${zle} z ${vysledky.length}` : "Všetky slová sú platné", null, null));
+    const vysledky = slova.map((w) => [w, over(w)]);
+    const zle = vysledky.filter(([, ok]) => ok === false).length;
+    const neoverene = vysledky.filter(([, ok]) => ok === null).length;
+    const suhrn = [zle && `Neplatné: ${zle} z ${vysledky.length}`, neoverene && `Neoverené: ${neoverene} z ${vysledky.length}`].filter(Boolean).join(" · ");
+    vysl.append(verdikt(zle ? "bad" : neoverene ? "info" : "ok", suhrn || "Všetky slová sú platné", null, neoverene ? POZN_DLHE : null));
     const ul = el("ul", "zoznam");
     for (const [w, ok] of vysledky) {
       const li = el("li");
-      li.append(el("span", "w", w), el("span", "pill " + (ok ? "ok" : "bad"), ok ? "platné" : "neplatné"));
+      li.append(el("span", "w", w), el("span", "pill " + triedaK(ok), popisK(ok)));
       ul.append(li);
     }
     vysl.append(ul);
@@ -771,7 +783,7 @@ if (typeof document !== "undefined") (() => {
     for (const w of rozdel(vstup.value)) {
       if (w.includes("?")) continue;
       historia = historia.filter((h) => h.w !== w);
-      historia.unshift({ w, ok: sl.jePlatne(w) });
+      historia.unshift({ w, ok: over(w) });
     }
     historia = historia.slice(0, 30);
     ulozHistoriu();
@@ -782,12 +794,13 @@ if (typeof document !== "undefined") (() => {
     const prazdna = historia.length === 0;
     $("vymaz").hidden = prazdna;
     if (prazdna) hist.append(el("p", "hint", "Slová overené tlačidlom Overiť alebo klávesom Enter sa uložia sem. Na skúšku:"));
-    const polozky = prazdna ? (sl ? PRIKLADY.map((w) => ({ w, ok: sl.jePlatne(w) })) : []) : historia;
-    for (const { w, ok } of polozky) {
+    const polozky = prazdna ? (sl ? PRIKLADY.map((w) => ({ w })) : []) : historia;
+    for (const { w, ok: ulozene } of polozky) {
+      const ok = sl ? over(w) : ulozene; // po výmene slovníka platí nový výsledok, nie uložený
       const b = el("button", "chip");
       b.type = "button";
-      b.append(el("span", "dot " + (ok ? "ok" : "bad")), w);
-      b.setAttribute("aria-label", `${w}: ${ok ? "platné" : "neplatné"}`);
+      b.append(el("span", "dot " + triedaK(ok)), w);
+      b.setAttribute("aria-label", `${w}: ${popisK(ok)}`);
       b.addEventListener("click", () => { vstup.value = w; vyhodnot(); vstup.focus(); });
       hist.append(b);
     }
